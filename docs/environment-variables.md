@@ -49,6 +49,7 @@ in the inherited process environment.
 | `DB_URL` 🅴 | *(none)* | `./db_v2.sqlite3` | Path/URL of the SQLite database file. See [Database](#database). |
 | `MAX_DATABASE_CONNECTIONS` 🅴 | *(none)* | `1` | Size of the SQLite connection pool. |
 | `MAX_PUNCH_REQUESTS` 🅴 | *(none)* | `100000` | Number of punch-request records kept in memory for the `punch-requests` [console](#runtime-console) command; the oldest is dropped when full. `0` disables recording. |
+| `MAX_MESSAGE_KB` 🅴 | *(none)* | `64` | Largest message, in KiB, that `hbbs` accepts on its TCP and WebSocket listeners; a connection that sends a bigger one is dropped. Capped at `65536`. The default fits an online-status query for about 5000 standard 9–10 digit IDs, fewer with long custom IDs; a client whose query is too big shows no online status. |
 
 🅴 = set through the inherited process environment.
 
@@ -559,7 +560,9 @@ multicast proxy addresses are rejected. Compose and Kubernetes forward this opti
 Only a listed TCP peer may supply one valid `X-Real-IP` or `X-Forwarded-For` IP.
 Duplicate headers, multi-hop lists, IP:port, invalid values and conflicting headers
 retain the actual TCP peer. If both headers are present, both must parse and match.
-The forwarded port is 0 because no original source port is available.
+The forwarded IP retains the accepted TCP connection's source port so that
+connections through one proxy stay distinct. This is the proxy connection's port,
+not the original client's source port.
 
 A trusted reverse proxy must overwrite these headers with its observed client IP;
 for nginx use `proxy_set_header X-Real-IP $remote_addr;` and

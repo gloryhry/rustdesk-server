@@ -41,7 +41,7 @@ impl TrustedProxyPolicy {
         };
         match (real,forwarded) {
             (Some(real),Some(forwarded)) if real != forwarded => peer,
-            (Some(ip),_) | (_,Some(ip)) => SocketAddr::new(ip,0),
+            (Some(ip),_) | (_,Some(ip)) => SocketAddr::new(ip,peer.port()),
             _ => peer,
         }
     }
@@ -73,9 +73,9 @@ mod tests {
         let values = headers(&[("x-real-ip","203.0.113.9")]);
         for config in ["","127.0.0.2","::1"] { assert_eq!(TrustedProxyPolicy::parse(config).unwrap().client_addr(peer,&values),peer); }
         let policy = TrustedProxyPolicy::parse("127.0.0.1,::1").unwrap();
-        assert_eq!(policy.client_addr(peer,&values),"203.0.113.9:0".parse().unwrap());
-        assert_eq!(policy.client_addr("[::1]:4567".parse().unwrap(),&headers(&[("x-forwarded-for","2001:db8::9")])),"[2001:db8::9]:0".parse().unwrap());
-        assert_eq!(policy.client_addr("[::ffff:127.0.0.1]:4567".parse().unwrap(),&values),"203.0.113.9:0".parse().unwrap());
+        assert_eq!(policy.client_addr(peer,&values),"203.0.113.9:4567".parse().unwrap());
+        assert_eq!(policy.client_addr("[::1]:4567".parse().unwrap(),&headers(&[("x-forwarded-for","2001:db8::9")])),"[2001:db8::9]:4567".parse().unwrap());
+        assert_eq!(policy.client_addr("[::ffff:127.0.0.1]:4567".parse().unwrap(),&values),"203.0.113.9:4567".parse().unwrap());
     }
     #[test]
     fn invalid_duplicate_and_conflicting_headers_keep_the_real_peer() {
@@ -83,7 +83,7 @@ mod tests {
         for values in [vec![],vec![("x-real-ip","not-an-ip")],vec![("x-forwarded-for","203.0.113.9, 198.51.100.1")],vec![("x-real-ip","203.0.113.9:123")],vec![("x-real-ip","203.0.113.9"),("x-real-ip","203.0.113.9")],vec![("x-real-ip","203.0.113.9"),("x-forwarded-for","198.51.100.1")],vec![("x-real-ip","203.0.113.9"),("x-forwarded-for","invalid")],vec![("x-real-ip","0.0.0.0")]] {
             assert_eq!(policy.client_addr(peer,&headers(&values)),peer);
         }
-        assert_eq!(policy.client_addr(peer,&headers(&[("x-real-ip","203.0.113.9"),("x-forwarded-for","203.0.113.9")])),"203.0.113.9:0".parse().unwrap());
+        assert_eq!(policy.client_addr(peer,&headers(&[("x-real-ip","203.0.113.9"),("x-forwarded-for","203.0.113.9")])),"203.0.113.9:4567".parse().unwrap());
         let mut invalid = HeaderMap::new(); invalid.insert("x-real-ip",http::HeaderValue::from_bytes(&[0xff]).unwrap());
         assert_eq!(policy.client_addr(peer,&invalid),peer);
     }

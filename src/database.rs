@@ -703,15 +703,16 @@ impl Database {
             and (? is null or d.status=?) and (? is null or d.peer_id like ? escape '\\' or d.effective_name like ? escape '\\')";
         let mut conn = self.pool.get().await?;
         let mut tx = conn.begin().await?;
+        // Only fixed SQL fragments are interpolated; all request values remain bound.
         let count_sql = format!("{names} select count(*) {base}");
-        let total: i64 = sqlx::query_scalar(&count_sql).bind(allow_all).bind(viewer).bind(page.status).bind(page.status)
+        let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(count_sql)).bind(allow_all).bind(viewer).bind(page.status).bind(page.status)
             .bind(&page.name_pattern).bind(&page.name_pattern).bind(&page.name_pattern).fetch_one(&mut *tx).await?;
         let data_sql = format!("{names} select d.peer_id,d.user_id,d.user_name,d.effective_name,d.os,d.legacy_info,d.reported_info,
             d.status,d.registered_at_ms,
             (d.registered_at_ms>? and d.registered_at_ms<=?) as online,
             (select min(g.name) from api_device_group g inner join api_device_group_device m on m.group_id=g.id where m.device_id=d.id and g.created_by=?) as device_group_name
             {base} order by d.peer_id,d.id limit ? offset ?");
-        let data = sqlx::query_as(&data_sql).bind(now-crate::device_registry::REGISTRATION_TIMEOUT_MS).bind(now).bind(viewer)
+        let data = sqlx::query_as(sqlx::AssertSqlSafe(data_sql)).bind(now-crate::device_registry::REGISTRATION_TIMEOUT_MS).bind(now).bind(viewer)
             .bind(allow_all).bind(viewer).bind(page.status).bind(page.status)
             .bind(&page.name_pattern).bind(&page.name_pattern).bind(&page.name_pattern).bind(page.limit).bind(page.offset).fetch_all(&mut *tx).await?;
         tx.commit().await?;

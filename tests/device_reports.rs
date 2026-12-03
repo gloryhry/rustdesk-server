@@ -302,8 +302,9 @@ async fn reclamation_and_report_storage_roll_back_together_on_failure() {
     let app = TestApp::new(CookiePolicy::default(),OAuthRuntime::new(Vec::new())).await;
     let guid = seed(&app).await; let pool = pool(&app).await; seed_capacity(&pool,10_000).await;
     for operation in ["delete","insert","update"] {
+        // Trigger names and operations come only from this fixed fixture list.
         let trigger = format!("deny_report_{operation}");
-        sqlx::query(&format!("create trigger {trigger} before {operation} on api_device_report begin select raise(abort,'test report failure'); end"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("create trigger {trigger} before {operation} on api_device_report begin select raise(abort,'test report failure'); end")))
             .execute(&pool).await.unwrap();
         let response = app.send(request("POST","/api/sysinfo",report())).await;
         assert_eq!(response.status(),StatusCode::INTERNAL_SERVER_ERROR,"{operation}");
@@ -312,7 +313,7 @@ async fn reclamation_and_report_storage_roll_back_together_on_failure() {
         assert!(has_report(&pool,b"capacity-1").await); assert!(!has_report(&pool,&guid).await);
         let preserved: String = sqlx::query_scalar("select sysinfo from api_device_report where peer_guid=cast('capacity-1' as blob)").fetch_one(&pool).await.unwrap();
         assert_eq!(preserved,"{\"kept\":true}");
-        sqlx::query(&format!("drop trigger {trigger}")).execute(&pool).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!("drop trigger {trigger}"))).execute(&pool).await.unwrap();
         assert_eq!(sqlx::query_scalar::<_,i64>("select count(*) from sqlite_schema where type='trigger'").fetch_one(&pool).await.unwrap(),0);
     }
     assert_eq!(body(app.send(request("POST","/api/sysinfo",report())).await).await,"SYSINFO_UPDATED");
@@ -445,7 +446,8 @@ async fn real_hbbs_failed_key_persistence_returns_error_and_retry_does_not_use_f
         let server = common::rendezvous::MockHbbs::start(path.parent().unwrap(),&path).await;
         let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
         let pool = pool(&app).await;
-        sqlx::query(&format!("create trigger fail_registration before {operation} on peer begin select raise(abort,'isolated persistence failure'); end")).execute(&pool).await.unwrap();
+        // The operation is selected only from the fixed insert/update fixture list.
+        sqlx::query(sqlx::AssertSqlSafe(format!("create trigger fail_registration before {operation} on peer begin select raise(abort,'isolated persistence failure'); end"))).execute(&pool).await.unwrap();
         let registration = || {
             let mut message = RendezvousMessage::new();
             message.set_register_pk(RegisterPk { id:"765432".to_owned(),uuid:b"failure-device".to_vec().into(),pk:vec![7;32].into(),..Default::default() }); message

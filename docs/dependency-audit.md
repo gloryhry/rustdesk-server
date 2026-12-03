@@ -147,3 +147,22 @@ API compatibility 工作流中的 Rust 审计步骤前移至 Rust 工具链安�
 完整 `cargo audit --deny unsound` 无 ignore 通过，漏洞与 unsound 均为 0。仍保留 ansi_term、dlopen_derive、sodiumoxide 三项停止维护提示，以及 ahash 0.7.6、crossbeam-channel 0.5.4 两项 yanked 提示。该结果是依赖审计，不代表复现了各公告的实际利用路径。
 
 本地验收：176 项 Rust 测试、locked 全目标 check、服务二进制构建、40 项真实 API 浏览器回归、14 项多架构验证脚本单元测试通过；打洞记录上限为 0 和 2 的两个独立进程检查均实际运行并通过。Web 构建和 npm 生产依赖审计通过。锁文件 SHA-256：`bb0977da964b8f35ed4448c98207ea57599e2d506a552bb77bd060e8b069cfc7`。
+
+## 2026-12-03：上游合并与当前 CI 安全门禁
+
+合并上游 `a04cdde016751bf97b6be455e647edf7248a9ff9` 时，使用最新公告库检查候选锁文件，发现 10 项漏洞和 1 项 unsound；此前远端提交的绿色 CI 不能证明当前公告库仍会放行。
+
+| 依赖 | 本轮更新 | 对应公告 |
+| --- | --- | --- |
+| SQLx / bundled SQLite | SQLx 0.8.6 → 0.9.1，libsqlite3-sys 0.30.1 → 0.39.1（SQLite 3.54.1） | [RUSTSEC-2026-0459](https://rustsec.org/advisories/RUSTSEC-2026-0459.html) |
+| OpenSSL Rust bindings | openssl 0.10.75 → 0.10.82，openssl-sys 0.9.117 → 0.9.118 | RUSTSEC-2026-0463、0473、0474、0475、0476、0477、0478、0479 |
+| rustix | 1.1.4 → 1.1.6 | [RUSTSEC-2026-0486](https://rustsec.org/advisories/RUSTSEC-2026-0486.html)（unsound） |
+| url | 2.5.8 → 2.5.9 | [RUSTSEC-2026-0592](https://rustsec.org/advisories/RUSTSEC-2026-0592.html) |
+
+SQLx 0.9.1 放宽 SQLite 绑定版本范围，才可选择上述修复版本。按[官方迁移说明](https://github.com/transact-rs/sqlx/blob/v0.9.1/CHANGELOG.md)，仅将两个固定 SQL 片段拼接的生产查询及三个测试夹具查询包装为 `sqlx::AssertSqlSafe`；用户输入仍全部通过参数绑定，不修改业务 SQL 或数据库 schema。
+
+上游消息上限修复使用固定 revision 的 `tokio-tungstenite 0.29.0` / `tungstenite 0.29.0` git fork；公共库保持原有 0.26.2 依赖及子模块提交。RustSec 会区分包来源，普通 crates.io 公告不会自动覆盖同名 git fork，因此审计通过不代表完成这些 fork 的源码安全审计。
+
+`cargo-audit 0.22.2` 在刷新后的公告库 `95ffa3a6ea9f8b8b614bc6c85eff2937f9cc758b`（2026-12-03，1596 条公告）上检查 479 个依赖，保持 `--deny unsound`，返回 0：漏洞与 unsound 均为 0，未添加 ignore。仍有 ansi_term、chrono、dlopen_derive、humantime、sodiumoxide 五项停止维护提示，以及 ahash、crossbeam-channel、pin-project-lite 三项 yanked 提示。锁文件 SHA-256：`dbb18edc99e9b93969e2c319e82a28e5e3dfe5a4b598280b671cd5ac256a500f`。
+
+本地验收使用 Rust 1.98.1：187 项 Rust 测试、locked 全目标 check、全部四个服务二进制构建、40 项真实 API 浏览器回归、14 项部署验证脚本单元测试均通过；Web 构建和 npm 生产依赖审计通过。两个自动触发工作流 `api-compatibility.yml`、`publish.yml` 的 actionlint 检查通过。此次没有本地重跑四架构镜像构建，远端 Actions 仍需针对合并后的提交另行验收。
